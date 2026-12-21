@@ -1,7 +1,6 @@
-# Cleaned app.py – no function definitions, pure indentation
+# Cleaned app.py – no external imports that may fail
 import streamlit as st
 import pandas as pd
-from streamlit_gsheets import GSheetsConnection
 import datetime
 import os
 import shutil
@@ -41,7 +40,7 @@ if not os.path.exists(WORKING_FILE):
 st.set_page_config(page_title="Rapport d'Intervention", layout="centered")
 st.title("🛠️ Rapport d'Intervention")
 
-# Connect to Google Sheets via Streamlit connection API
+# Connect to Google Sheets via Streamlit's built‑in connection API
 try:
     conn = st.connection("gsheets")  # type: ignore[arg-type]
 except Exception as e:
