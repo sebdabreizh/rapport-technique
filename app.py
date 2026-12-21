@@ -1,4 +1,5 @@
 import streamlit as st
+import pandas as_df # Note: Using pandas as df for simplicity
 import pandas as pd
 from streamlit_gsheets import GSheetsConnection
 import datetime
@@ -18,41 +19,23 @@ if not os.path.exists(ARCHIVE_FOLDER):
 def load_dropdown_data(path):
     clients, machines, techniciens = [], [], []
     try:
-        if not os.path_exists(path):
-            return [], [], []
-        import openpyxl
-        from openpyxl import load_workbook
         if os.path.exists(path):
+            import openpyxl
+            from openpyxl import load_workbook
             wb = load_workbook(path, data_only=True)
             if 'Données' in wb.sheetnames:
                 ws = wb['Données']
                 for row in ws.iter_rows(min_row=2, values_only=True):
                     if row[0]: clients.append(str(row[0]))
                     if row[1]: machines.append(str(row[1]))
-                    if row[2]: techn_val = row[2]
-                        if techn_val: techniciens.append(str(techn_val))
+                    if row[2]: techniciens.append(str(row[2]))
         return clients, machines, techniciens
     except Exception as e:
-        st.error(f"Erreur de lecture des données : {e}")
+        st.error(f"Erreur de lecture : {e}")
         return [], [], []
 
-# Tentative de chargement des données (en mode sécurisé)
-try:
-    import os
-    clients_list, machines_list, techniciens_list = [], [], []
-    if os.path.exists(TEMPLATE_PATH):
-        import openpyxl
-        from openpyxl import load_workbook
-        wb = load_workbook(TEMPLATE_PATH, data_only=True)
-        if 'Données' in wb.sheetnames:
-            ws = wb['Données']
-            for row in ws.iter_rows(min_row=2, values_only=True):
-                if row[0]: clients_list.append(str(row[0]))
-                if row[1]: machines_list.append(str(row[1]))
-                if row[2]: 
-                    if row[2]: techniciens_list.append(str(row[2]))
-except:
-    clients_list, machines_list, techniciens_list = [], [], []
+# Chargement des listes
+clients_list, machines_list, techniciens_list = load_dropdown_data(TEMPLATE_PATH)
 
 # Initialisation du fichier de travail
 if not os.path.exists(WORKING_FILE):
@@ -63,11 +46,11 @@ if not os.path.exists(WORKING_FILE):
 st.set_page_config(page_title="Rapport d'Intervention", layout="centered")
 st.title("🛠️ Rapport d'Intervention")
 
-# Connexion à Google Sheets (via les Secrets de Streamlit)
+# Connexion à Google Sheets (via les Secrets)
 try:
-    conn = st.connection("gsheets", type="gsheets", url=st.secrets["gsheets_url"])
+    conn = st.connection("gsheets", type="gs_connection", url=st.secrets["gsheets_url"])
 except Exception:
-    st.error("⚠️ Configuration manquante : Veuillez configurer l'URL dans les 'Secrets' de Streamlit Cloud.")
+    st.error("⚠️ Configuration manquante : Vérifiez l'URL dans les 'Secrets' de Streamlit Cloud.")
     st.stop()
 
 # --- PARTIE 1 : INFORMATIONS GÉNÉRALES ---
@@ -86,7 +69,7 @@ st.divider()
 st.subheader("2. Détails de l'intervention")
 
 # SECTION TRAJETS (Bleu Clair)
-st.markdown('<div style="background-color: #e3f2fd; padding: 15px; border-radius: 10px; border: 1px solid #bbdefb;">', unsafe_allow_html=True)
+st.markdown('<div style="background-color: #e3f2fd; padding: 15px; border-radius: 10_px; border: 1px solid #bbdefb;">', unsafe_allow_html=True)
 st.markdown("### 🚗 Trajets")
 col_t1, col_t2 = st.columns(2)
 with col_t1:
@@ -94,7 +77,7 @@ with col_t1:
     t_aller_a = st.text_input("Trajet Aller (À)", key="ta_a")
 with col_t2:
     t_retour_de = st.text_input("Trajet Retour (De)", key="tr_de")
-    t_retour_a = st.text_input("Trajet_retour_a", key="tr_ar")
+    t_retour_a = st.text_input("Trajet Retour (À)", key="tr_ar")
 st.markdown('</div>', unsafe_allow_html=True)
 
 st.write("") 
@@ -121,18 +104,14 @@ st.divider()
 # --- ACTION D'ENREGISTREMENT ---
 if st.button("💾 ENREGISTRER LE RAPPORT", type="primary", use_container_width=True):
     if not selected_client or selected_techn == "Sélectionner":
-        st.error("⚠️ Veuillez au moins remplir le Client et le Technicien !")
+        st.error("⚠️ Veuillez au moins remplir le Client et leer le Technicien !")
     else:
         try:
-            # On utilise l'URL des secrets pour lire/écrire
-            url_gsheets = st.secrets["gsheets_url"]
+            url_gs = st.secrets["gsheets_url"]
+            df_existing = conn.read(spreadsheet=url_gs)
             
-            # Chargement des données existantes du Google Sheet
-            df_existing = conn.read(spreadsheet=url_gsheets)
-            
-            # Préparation de la nouvelle ligne
             new_data = {
-                "Date": date_val.strftime("%d/%m/%    Y"),
+                "Date": date_val.strftime("%d/%m/%Y"),
                 "Technicien": selected_techn,
                 "Client": selected_client,
                 "Machine": selected_machine,
@@ -143,21 +122,19 @@ if st.button("💾 ENREGISTRER LE RAPPORT", type="primary", use_container_width=
                 "Matin De": h_matin_de,
                 "Matin À": h_matin_a,
                 "Après-midi De": h_ap_de,
-                "Après-midi À": h_ap_a,
+                "Après_midi À": h_ap_a,
                 "Attente": att_val,
                 "Observations": observations
             }
             
             df_new = pd.DataFrame([new_data])
             df_final = pd.concat([df_existing, df_new], ignore_index=True)
-            
-            # Mise à jour du Google Sheet
-            conn.update(spreadsheet=url_gsheets, data=df_final)
+            conn.update(spreadsheet=url_gs, data=df_final)
             
             st.success("✅ Rapport enregistré avec succès dans le Cloud !")
             st.balloons()
         except Exception as e:
-            st.error(f"❌ Erreur lors de l'enregistrement : {e}")
+            st.error(f"❌ Erreur : {e}")
 
-if st.button("📁 Clôturer la semaine (Archive)") :
-    st.warning("Cette fonction ne fonctionne que si l'application tourne sur votre PC local.")
+if st.button("📁 Clôturer la semaine (Archive)"):
+    st.warning("Cette fonction ne fonctionne que sur votre PC local.")
